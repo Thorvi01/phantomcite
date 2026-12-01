@@ -1,0 +1,14 @@
+torch
+transformers>=4.40
+sentence-transformers>=2.7
+sentencepiece
+protobuf
+faiss-cpu>=1.8
+bm25s>=0.2
+datasets>=2.19
+numpy
+pandas
+matplotlib
+requests
+tqdm
+streamlit>=1.36
