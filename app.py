@@ -58,7 +58,7 @@ def cite_link(p, label):
 
 def render(res):
     saved = 100 * (1 - res["words_kept"] / max(res["words_full"], 1))
-    st.subheader(f"{int(res['ratio'] * 100)}% of evidence kept")
+    st.subheader(f"{int(res['ratio'] * 100)}% target, {100 - saved:.0f}% of evidence actually kept")
     a, b = st.columns(2)
     a.metric("Words saved", f"{saved:.0f}%")
     b.metric("Response time", f"{sum(res['timings'].values()):.1f} s")

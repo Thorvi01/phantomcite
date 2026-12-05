@@ -1,6 +1,8 @@
 """Extractive compression: inside each passage, keep the sentences most similar to the
-question until the word budget (ratio x passage length) is used up. Every passage keeps
-its ID, so the model can still cite it even if its key sentence is gone."""
+question until the word budget (ratio x passage length) is used up. Sentences are kept
+whole, so the last one may overshoot the budget when that lands closer to it than
+stopping short would; the words actually kept are reported, not just the target ratio.
+Every passage keeps its ID, so the model can still cite it even if its key sentence is gone."""
 from . import config
 
 
@@ -39,5 +41,12 @@ def compress(question, passages, ratio, embedder):
             if used + w <= budget:
                 kept.append(si)
                 used += w
+            elif used + w - budget < budget - used:
+                # Overshooting by a little is closer to the target than stopping short by a lot.
+                # Without this, a passage whose sentences are all longer than the budget
+                # (e.g. a one-sentence paragraph at 75%) would lose everything.
+                kept.append(si)
+                used += w
+                break
         out.append(_pack(p, kept))
     return out
