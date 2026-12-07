@@ -49,9 +49,9 @@ def stats(rows, eval_rows):
 
 
 def main():
+    import torch  # must load before faiss crashed on macOS the reverse order segfaults (clashing OpenMP)
     import bm25s
     import faiss
-    import torch
     from sentence_transformers import SentenceTransformer
 
     config.DATA_DIR.mkdir(parents=True, exist_ok=True)
