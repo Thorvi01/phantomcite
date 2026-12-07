@@ -49,7 +49,7 @@ def stats(rows, eval_rows):
 
 
 def main():
-    import torch  # must load before faiss crashed on macOS the reverse order segfaults (clashing OpenMP)
+    import torch  # load this before faiss or macOS segfaults
     import bm25s
     import faiss
     from sentence_transformers import SentenceTransformer

@@ -15,6 +15,7 @@ from tqdm import tqdm
 
 from src import config
 from src.data import read_jsonl
+from src.generator import BRACKET
 
 PUNCT = set(string.punctuation)
 
@@ -22,6 +23,13 @@ PUNCT = set(string.punctuation)
 def norm(s):
     s = "".join(ch for ch in s.lower() if ch not in PUNCT)
     return " ".join(re.sub(r"\b(a|an|the)\b", " ", s).split())
+
+
+def answer_found(gold, raw):
+    """whole-word match with tags stripped, since substring let "no" match "not" and "2" match "[P2]"."""
+    text = norm(BRACKET.sub(" ", raw))
+    g = norm(gold)
+    return bool(g) and re.search(rf"(?<!\S){re.escape(g)}(?!\S)", text) is not None
 
 
 def boot_ci(num, den, n=1000, seed=0):
@@ -109,19 +117,25 @@ def main():
         (out / "retrieval_only.txt").write_text(msg + "\n")
         return
 
-    rows, claims = [], []
+    rows, claims, skipped = [], [], []
     for q in tqdm(qs):
         passages, t_ret = system.retrieve(q["question"], mode=args.mode)  # same passages for every budget
         gold = {t: set(s) for t, s in q["gold"].items()}
         n_gold = sum(len(s) for s in gold.values())
         titles = {p["title"] for p in passages}
         recall = sum(t in titles for t in gold) / max(len(gold), 1)
+        # run every budget first and only keep the question if they all work, so levels stay comparable
+        results = {}
         for r in config.BUDGETS:
             try:
-                res = system.answer(q["question"], passages, r)
+                results[r] = system.answer(q["question"], passages, r)
             except Exception as e:
-                print(f"skip {q['id']} @ {r}: {e}")
-                continue
+                print(f"skip {q['id']} (failed at {r}): {e}")
+                skipped.append(q["id"])
+                break
+        if len(results) < len(config.BUDGETS):
+            continue
+        for r, res in results.items():
             kept_gold = sum(len(gold[p["title"]] & set(p["kept"])) for p in res["passages"] if p["title"] in gold)
             cs = res["claims"]
             rows.append({
@@ -129,7 +143,7 @@ def main():
                 "gold_recall": recall, "evidence_complete": n_gold > 0 and kept_gold == n_gold,
                 "words_full": res["words_full"], "words_kept": res["words_kept"],
                 "abstained": res["abstained"],
-                "correct": (not res["abstained"]) and norm(q["answer"]) in norm(res["raw"]),
+                "correct": (not res["abstained"]) and answer_found(q["answer"], res["raw"]),
                 "n_claims": len(cs), "n_judged": sum(c["judged"] for c in cs),
                 "n_ghost": sum(c["ghost"] for c in cs),
                 "n_ghost_compression": sum(c.get("cause") == "compression" for c in cs),
@@ -156,6 +170,10 @@ def main():
     audit.to_csv(out / "judge_audit.csv", index=False)
     pd.set_option("display.width", 200)
     print(summary.round(1).to_string(index=False))
+    if skipped:
+        print(f"\n{len(skipped)} of {len(qs)} questions skipped (a budget failed): {', '.join(skipped[:10])}"
+              + (" ..." if len(skipped) > 10 else ""))
+        (out / "skipped.txt").write_text("\n".join(skipped) + "\n")
     print(f"\nSaved to {out}/  (fill in human_label in judge_audit.csv: supported / not_supported)")
 
 
